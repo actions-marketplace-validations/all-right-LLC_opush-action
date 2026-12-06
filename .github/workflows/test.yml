@@ -1,0 +1,177 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: actionlint
+        run: |
+          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash) 1.7.12
+          ./actionlint -color
+      - name: shellcheck
+        run: shellcheck scripts/*.sh test/*.sh
+
+  script:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run the script against the mock server
+        run: bash test/run-local.sh
+
+  action:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      MOCK: http://127.0.0.1:8765
+      LOG: ${{ github.workspace }}/requests.jsonl
+      KEY: ABCDEFGHIJKLMNOPQRSTUV
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start the mock server
+        run: |
+          : > "$LOG"
+          nohup python3 test/mock_server.py 8765 "$LOG" > mock.out 2>&1 &
+          for _ in $(seq 1 50); do curl -s -o /dev/null "$MOCK/hb/ready" && break; sleep 0.2; done
+          : > "$LOG"
+
+      - name: Simple push
+        id: simple
+        uses: ./
+        with:
+          key: ${{ env.KEY }}
+          server: ${{ env.MOCK }}
+          title: Deploy "done"
+          body: |
+            line 1
+            line 2 & $HOME `x`
+          level: passive
+          group: deploys
+          sound: chime
+          id: d-1
+      - name: Check simple push
+        run: |
+          bash test/assert-last.sh "$LOG" '
+            .path == "/push" and .json.device_key == env.KEY
+            and .json.title == "Deploy \"done\""
+            and .json.body == "line 1\nline 2 & $HOME `x`\n"
+            and .json.level == "passive" and .json.group == "deploys"
+            and .json.sound == "chime" and .json.id == "d-1"
+            and (.json.url | endswith("/actions/runs/" + env.GITHUB_RUN_ID))'
+          jq -e '.code == 200' <<<"$RESPONSE"
+        env:
+          RESPONSE: ${{ steps.simple.outputs.response }}
+
+      - name: Job status
+        uses: ./
+        with:
+          key: ${{ env.KEY }}
+          server: ${{ env.MOCK }}
+          status: ${{ job.status }}
+      - name: Check job status
+        run: |
+          bash test/assert-last.sh "$LOG" '
+            .json.title == ("✅ " + env.GITHUB_WORKFLOW + " succeeded")
+            and .json.level == "active"
+            and (.json.body | contains(env.GITHUB_REPOSITORY))
+            and (.json.body | contains("by " + env.GITHUB_ACTOR))'
+
+      - name: Failure status
+        uses: ./
+        with:
+          key: ${{ env.KEY }}
+          server: ${{ env.MOCK }}
+          status: failure
+          url: none
+      - name: Check failure status
+        run: |
+          bash test/assert-last.sh "$LOG" '
+            .json.title == ("❌ " + env.GITHUB_WORKFLOW + " failed")
+            and .json.level == "timeSensitive" and (.json | has("url") | not)'
+
+      - name: Push URL as key
+        uses: ./
+        with:
+          key: ${{ env.MOCK }}/prefix/${{ env.KEY }}
+          body: hi
+      - name: Check push URL
+        run: bash test/assert-last.sh "$LOG" '.path == "/prefix/push" and .json.device_key == env.KEY'
+
+      - name: Team channel
+        uses: ./
+        with:
+          key: ${{ env.MOCK }}/c/CHANNELKEY00000000000A
+          title: Ops
+      - name: Check team channel
+        run: bash test/assert-last.sh "$LOG" '.path == "/c/CHANNELKEY00000000000A" and (.json | has("device_key") | not)'
+
+      - name: Progress start
+        uses: ./
+        with:
+          key: ${{ env.KEY }}
+          server: ${{ env.MOCK }}
+          live: start
+          id: deploy-${{ github.run_id }}
+          title: Deploy api
+          progress-status: Building
+          progress: 10
+      - name: Check progress start
+        run: |
+          bash test/assert-last.sh "$LOG" '
+            .json.live == "start" and .json.id == ("deploy-" + env.GITHUB_RUN_ID)
+            and .json.title == "Deploy api" and .json.status == "Building" and .json.progress == 10
+            and (.json | has("url") | not)'
+
+      - name: Progress end
+        uses: ./
+        with:
+          key: ${{ env.KEY }}
+          server: ${{ env.MOCK }}
+          live: end
+          id: deploy-${{ github.run_id }}
+          status: ${{ job.status }}
+      - name: Check progress end
+        run: bash test/assert-last.sh "$LOG" '.json.live == "end" and .json.state == "success"'
+
+      - name: Heartbeat fail
+        id: heartbeat
+        uses: ./
+        with:
+          server: ${{ env.MOCK }}
+          heartbeat: CHECK0000000000000000A
+          heartbeat-signal: fail
+          body: "pg_dump: connection refused"
+      - name: Check heartbeat
+        run: |
+          bash test/assert-last.sh "$LOG" '.path == "/hb/CHECK0000000000000000A/fail" and .body == "pg_dump: connection refused"'
+          test "$RESPONSE" = ok
+        env:
+          RESPONSE: ${{ steps.heartbeat.outputs.response }}
+
+      - name: Bad key
+        id: bad
+        continue-on-error: true
+        uses: ./
+        with:
+          key: BADKEY0000000000000000
+          server: ${{ env.MOCK }}
+          body: x
+      - name: Check bad key failed the step
+        run: test "${{ steps.bad.outcome }}" = failure

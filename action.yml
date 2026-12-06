@@ -1,0 +1,100 @@
+name: Opush Notify
+description: Send Opush push notifications to your phone and watch from GitHub Actions, with progress cards and heartbeats.
+author: All Right LLC
+
+branding:
+  icon: bell
+  color: blue
+
+inputs:
+  key:
+    description: Your push key or push URL (https://opu.sh/KEY), or a team channel URL (https://opu.sh/c/KEY). Store it in a secret. Required unless you use heartbeat.
+    required: false
+  server:
+    description: Server address. Change it only for an enterprise server. A full push URL in key overrides it.
+    required: false
+    default: https://opu.sh
+  title:
+    description: Notification title.
+    required: false
+  body:
+    description: Notification text. With heartbeat, the message saved with the check-in.
+    required: false
+  markdown:
+    description: Body written in Markdown. When set, body is ignored.
+    required: false
+  level:
+    description: active, timeSensitive, passive or critical.
+    required: false
+  group:
+    description: Groups notifications in Notification Center and the inbox.
+    required: false
+  url:
+    description: Opened when you tap the notification. Defaults to this workflow run. Use none to send no link.
+    required: false
+  sound:
+    description: Sound name, such as chime or alarm.
+    required: false
+  id:
+    description: Push ID. A later push with the same id replaces this one. Required for progress cards.
+    required: false
+  icon:
+    description: URL of an image shown as the notification icon.
+    required: false
+  image:
+    description: URL of an image attached to the notification.
+    required: false
+  status:
+    description: Pass job.status (success, failure or cancelled) to fill in the title, body and level for you.
+    required: false
+  live:
+    description: Progress card action, start, update or end. Needs id.
+    required: false
+  progress:
+    description: Progress card bar, a number from 0 to 100.
+    required: false
+  progress-status:
+    description: Progress card status line, such as Running tests.
+    required: false
+  state:
+    description: Progress card state, running, success or failed. On end it follows status when given.
+    required: false
+  heartbeat:
+    description: Heartbeat check ID or check-in URL (https://opu.sh/hb/CHECK_ID). When set, the action reports a heartbeat instead of sending a push.
+    required: false
+  heartbeat-signal:
+    description: ok, fail or start.
+    required: false
+    default: ok
+
+outputs:
+  response:
+    description: The server's raw response.
+    value: ${{ steps.notify.outputs.response }}
+
+runs:
+  using: composite
+  steps:
+    - id: notify
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/scripts/notify.sh"
+      env:
+        INPUT_KEY: ${{ inputs.key }}
+        INPUT_SERVER: ${{ inputs.server }}
+        INPUT_TITLE: ${{ inputs.title }}
+        INPUT_BODY: ${{ inputs.body }}
+        INPUT_MARKDOWN: ${{ inputs.markdown }}
+        INPUT_LEVEL: ${{ inputs.level }}
+        INPUT_GROUP: ${{ inputs.group }}
+        INPUT_URL: ${{ inputs.url }}
+        INPUT_SOUND: ${{ inputs.sound }}
+        INPUT_ID: ${{ inputs.id }}
+        INPUT_ICON: ${{ inputs.icon }}
+        INPUT_IMAGE: ${{ inputs.image }}
+        INPUT_STATUS: ${{ inputs.status }}
+        INPUT_LIVE: ${{ inputs.live }}
+        INPUT_PROGRESS: ${{ inputs.progress }}
+        INPUT_PROGRESS_STATUS: ${{ inputs.progress-status }}
+        INPUT_STATE: ${{ inputs.state }}
+        INPUT_HEARTBEAT: ${{ inputs.heartbeat }}
+        INPUT_HEARTBEAT_SIGNAL: ${{ inputs.heartbeat-signal }}
