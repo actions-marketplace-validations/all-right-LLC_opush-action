@@ -1,3 +1,5 @@
+<p align="center"><img src="https://raw.githubusercontent.com/all-right-LLC/opush-action/main/.github/assets/opush-icon.png" width="96" height="96" alt="Opush"></p>
+
 # Opush Notify
 
 Send [Opush](https://opu.sh) push notifications to your iPhone, Apple Watch, Mac or Android phone from GitHub Actions. Get told when a deploy finishes or a build fails, show a live progress card while a long job runs, and report heartbeats from scheduled workflows.

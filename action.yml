@@ -3,8 +3,8 @@ description: Send Opush push notifications to your phone and watch from GitHub A
 author: All Right LLC
 
 branding:
-  icon: bell
-  color: blue
+  icon: send
+  color: gray-dark
 
 inputs:
   key:
